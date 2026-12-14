@@ -1,0 +1,35 @@
+{
+  "name": "bitly",
+  "version": "1.0.0",
+  "description": "A URL shortner",
+  "homepage": "https://github.com/rahultrackmind/bitly#readme",
+  "bugs": {
+    "url": "https://github.com/rahultrackmind/bitly/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rahultrackmind/bitly.git"
+  },
+  "license": "ISC",
+  "author": "Rahul Sharma",
+  "type": "commonjs",
+  "main": "index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:migrate:test": "$env:NODE_ENV=test tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  }
+}
