@@ -1,0 +1,1 @@
+CREATE SEQUENCE link_id_block_seq AS bigint START WITH 1 INCREMENT BY 1000;

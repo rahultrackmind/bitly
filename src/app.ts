@@ -5,7 +5,6 @@ import { notFound } from "./middleware/not-found";
 import { requestLogger } from "./middleware/request-logger";
 import { linksRouter } from "./modules/links/links.routes";
 import { redirectRouter } from "./modules/links/redirect.routes";
-
 export function createApp() {
   const app = express();
 

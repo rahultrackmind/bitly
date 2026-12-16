@@ -1,5 +1,5 @@
 import { HttpError } from "../../lib/http-error";
-import { randomCode } from "../../lib/base62";
+import { GENERATED_SHAPE, nextGeneratedCode } from "../../ids/code-generator";
 import {
   disableLink,
   findLink,
@@ -30,6 +30,13 @@ export async function createLink(input: {
     if (RESERVED.has(input.alias.toLocaleLowerCase())) {
       throw new HttpError(400, "This alias is reserved", "ALIAS_RESERVED");
     }
+    if (GENERATED_SHAPE.test(input.alias)) {
+      throw new HttpError(
+        400,
+        "Custom aliases cannot be exactly 7 letters and digits. Add a hyphen or use another length.",
+        "ALIAS_SHAPE",
+      );
+    }
     try {
       return await insertLink({ ...base, code: input.alias });
     } catch (e) {
@@ -42,11 +49,12 @@ export async function createLink(input: {
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      return await insertLink({ ...base, code: randomCode() });
+      return await insertLink({ ...base, code: await nextGeneratedCode() });
     } catch (e) {
-      if (!isUniqueViolation(e) || attempt === 3) {
-        throw e;
-      }
+      if (!isUniqueViolation(e) || attempt === 3) throw e;
+      console.warn(
+        "Generated code collided: check ID_SECRET has not changed and aliases follow the shape rule",
+      );
     }
   }
   throw new Error("unreachable");

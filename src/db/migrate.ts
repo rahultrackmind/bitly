@@ -9,6 +9,12 @@ async function migrate() {
   const client = await pool.connect();
   try {
     await client.query("SELECT pg_advisory_lock($1)", [LOCK_ID]);
+    if (process.argv.includes("--fresh")) {
+      if (process.env.NODE_ENV === "production") {
+        throw new Error("Refusing to run --fresh in production");
+      }
+      await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+    }
     await client.query(`
             CREATE TABLE IF NOT EXISTS schema_migrations(
                 name text PRIMARY KEY,
