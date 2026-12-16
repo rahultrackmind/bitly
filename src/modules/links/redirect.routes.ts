@@ -9,5 +9,7 @@ redirectRouter.get("/:code", async (req, res) => {
   const { code } = req.params;
   if (!CODE_RE.test(code))
     throw new HttpError(404, "Link not found", "NOT_FOUND");
-  res.redirect(302, await resolve(code));
+  const target = await resolve(code);
+  res.set("Cache-Control", "no-store");
+  res.redirect(302, target);
 });

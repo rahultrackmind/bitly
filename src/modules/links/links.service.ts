@@ -6,6 +6,8 @@ import {
   insertLink,
   type LinkRow,
 } from "./links.repository";
+import { CachedLink, invalidate, readCache, writeCache } from "./link-cache";
+import { SingleFlight } from "../../cache/single-flight";
 
 const RESERVED = new Set([
   "api",
@@ -14,20 +16,23 @@ const RESERVED = new Set([
   "admin",
   "login",
   "static",
-  "favicon.icon",
+  "favicon.ico",
 ]);
-const isUniqueViolation = (e: unknown) =>
-  (e as { code?: string }).code === "23505";
 
-export async function createLink(input: {
-  url: string;
-  alias?: string;
-  expiresAt?: Date;
-}): Promise<LinkRow> {
+function isUniqueViolation(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    (e as { code?: string }).code === "23505"
+  );
+}
+export type CreateInput = { url: string; alias?: string; expiresAt?: Date };
+
+export async function createLinkRow(input: CreateInput): Promise<LinkRow> {
   const base = { longUrl: input.url, expiresAt: input.expiresAt ?? null };
 
   if (input.alias) {
-    if (RESERVED.has(input.alias.toLocaleLowerCase())) {
+    if (RESERVED.has(input.alias.toLowerCase())) {
       throw new HttpError(400, "This alias is reserved", "ALIAS_RESERVED");
     }
     if (GENERATED_SHAPE.test(input.alias)) {
@@ -40,9 +45,8 @@ export async function createLink(input: {
     try {
       return await insertLink({ ...base, code: input.alias });
     } catch (e) {
-      if (isUniqueViolation(e)) {
-        throw new HttpError(409, "Alias already taken", "ALIAS_TAKEN");
-      }
+      if (isUniqueViolation(e))
+        throw new HttpError(409, "This alias is already taken", "ALIAS_TAKEN");
       throw e;
     }
   }
@@ -59,17 +63,23 @@ export async function createLink(input: {
   }
   throw new Error("unreachable");
 }
-
+export async function createLink(input: CreateInput): Promise<LinkRow> {
+  const row = await createLinkRow(input);
+  await invalidate(row.code).catch(() =>
+    console.warn(`could not clear cached "not found" for ${row.code}`),
+  );
+  return row;
+}
 export async function resolve(code: string): Promise<string> {
-  const link = await findLink(code);
-  if (!link) {
-    throw new HttpError(404, "Link not found", "NOT_FOUND");
+  let link = await readCache(code);
+  if (link === undefined) {
+    link = await loads.do(code, () => loadFromDb(code));
   }
-  const expired = link.expires_at !== null && link.expires_at <= new Date();
-  if (link.disabled_at || expired) {
-    throw new HttpError(410, "This link is no longer available", "GONE");
-  }
-  return link.long_url;
+  if (link === null) throw new HttpError(404, "Link not found", "NOT_FOUND");
+  const expired = link.expiresAt !== null && link.expiresAt <= Date.now();
+  if (link.disabled || expired)
+    throw new HttpError(410, "Link is no longer available", "GONE");
+  return link.url;
 }
 
 export async function getLink(code: string) {
@@ -80,8 +90,22 @@ export async function getLink(code: string) {
   return link;
 }
 
-export async function disable(code: string) {
-  if (!(await disableLink(code)) && !(await findLink(code))) {
-    throw new HttpError(404, "Link not found", "NOT_FOUND");
-  }
+export async function disable(code: string): Promise<void> {
+  await getLink(code);
+  await disableLink(code);
+  await invalidate(code);
+}
+const loads = new SingleFlight<CachedLink>();
+
+async function loadFromDb(code: string): Promise<CachedLink> {
+  const row = await findLink(code);
+  const value: CachedLink = row
+    ? {
+        url: row.long_url,
+        expiresAt: row.expires_at?.getTime() ?? null,
+        disabled: row.disabled_at !== null,
+      }
+    : null;
+  await writeCache(code, value);
+  return value;
 }
