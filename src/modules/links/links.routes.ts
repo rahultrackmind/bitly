@@ -3,6 +3,7 @@ import { z } from "zod";
 import { env } from "../../config/env";
 import { CODE_RE } from "../../lib/base62";
 import { parse } from "../../lib/validate";
+import { getStats } from "../../analytics/stats";
 import { createLink, disable, getLink } from "./links.service";
 import type { LinkRow } from "./links.repository";
 import { requireApiKey } from "../../middleware/require-api-keys";
@@ -44,8 +45,8 @@ function toDto(row: LinkRow) {
 
 export const linksRouter = Router();
 
-linksRouter.use(requireApiKey); // guard 1: ID card
-linksRouter.use(rateLimit("api", (_req, res) => res.locals.ownerId as string)); // guard 2: coupons
+linksRouter.use(requireApiKey);
+linksRouter.use(rateLimit("api", (_req, res) => res.locals.ownerId as string));
 
 linksRouter.post("/", async (req, res) => {
   const input = parse(createSchema, req.body);
@@ -59,6 +60,12 @@ linksRouter.post("/", async (req, res) => {
 linksRouter.get("/:code", async (req, res) => {
   const { code } = parse(codeParam, req.params);
   res.json(toDto(await getLink(code, res.locals.ownerId as string)));
+});
+
+linksRouter.get("/:code/stats", async (req, res) => {
+  const { code } = parse(codeParam, req.params);
+  await getLink(code, res.locals.ownerId as string);
+  res.json(await getStats(code));
 });
 
 linksRouter.delete("/:code", async (req, res) => {
