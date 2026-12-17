@@ -1,13 +1,19 @@
 import { HttpError } from "../../lib/http-error";
 import { GENERATED_SHAPE, nextGeneratedCode } from "../../ids/code-generator";
+import { SingleFlight } from "../../cache/single-flight";
 import {
   disableLink,
   findLink,
   insertLink,
   type LinkRow,
 } from "./links.repository";
-import { CachedLink, invalidate, readCache, writeCache } from "./link-cache";
-import { SingleFlight } from "../../cache/single-flight";
+import {
+  invalidate,
+  readCache,
+  writeCache,
+  type CachedLink,
+} from "./link-cache";
+import { isBlocked } from "./blocklist";
 
 const RESERVED = new Set([
   "api",
@@ -19,6 +25,13 @@ const RESERVED = new Set([
   "favicon.ico",
 ]);
 
+export type CreateInput = {
+  url: string;
+  alias?: string;
+  expiresAt?: Date;
+  ownerId: string;
+};
+
 function isUniqueViolation(e: unknown): boolean {
   return (
     typeof e === "object" &&
@@ -26,10 +39,21 @@ function isUniqueViolation(e: unknown): boolean {
     (e as { code?: string }).code === "23505"
   );
 }
-export type CreateInput = { url: string; alias?: string; expiresAt?: Date };
 
-export async function createLinkRow(input: CreateInput): Promise<LinkRow> {
-  const base = { longUrl: input.url, expiresAt: input.expiresAt ?? null };
+async function createLinkRow(input: CreateInput): Promise<LinkRow> {
+  if (await isBlocked(input.url)) {
+    // Day 4: banned list
+    throw new HttpError(
+      422,
+      "Links to this website are not allowed",
+      "URL_BLOCKED",
+    );
+  }
+  const base = {
+    longUrl: input.url,
+    expiresAt: input.expiresAt ?? null,
+    ownerId: input.ownerId,
+  }; // Day 4: owner
 
   if (input.alias) {
     if (RESERVED.has(input.alias.toLowerCase())) {
@@ -63,6 +87,7 @@ export async function createLinkRow(input: CreateInput): Promise<LinkRow> {
   }
   throw new Error("unreachable");
 }
+
 export async function createLink(input: CreateInput): Promise<LinkRow> {
   const row = await createLinkRow(input);
   await invalidate(row.code).catch(() =>
@@ -70,31 +95,22 @@ export async function createLink(input: CreateInput): Promise<LinkRow> {
   );
   return row;
 }
-export async function resolve(code: string): Promise<string> {
-  let link = await readCache(code);
-  if (link === undefined) {
-    link = await loads.do(code, () => loadFromDb(code));
-  }
-  if (link === null) throw new HttpError(404, "Link not found", "NOT_FOUND");
-  const expired = link.expiresAt !== null && link.expiresAt <= Date.now();
-  if (link.disabled || expired)
-    throw new HttpError(410, "Link is no longer available", "GONE");
-  return link.url;
-}
 
-export async function getLink(code: string) {
-  const link = await findLink(code);
-  if (!link) {
+export async function getLink(code: string, ownerId: string): Promise<LinkRow> {
+  const row = await findLink(code);
+  if (!row || row.owner_id !== ownerId) {
+    // Day 4: only your own
     throw new HttpError(404, "Link not found", "NOT_FOUND");
   }
-  return link;
+  return row;
 }
 
-export async function disable(code: string): Promise<void> {
-  await getLink(code);
+export async function disable(code: string, ownerId: string): Promise<void> {
+  await getLink(code, ownerId); // Day 4: only your own
   await disableLink(code);
   await invalidate(code);
 }
+
 const loads = new SingleFlight<CachedLink>();
 
 async function loadFromDb(code: string): Promise<CachedLink> {
@@ -108,4 +124,16 @@ async function loadFromDb(code: string): Promise<CachedLink> {
     : null;
   await writeCache(code, value);
   return value;
+}
+
+export async function resolve(code: string): Promise<string> {
+  let link = await readCache(code);
+  if (link === undefined) {
+    link = await loads.do(code, () => loadFromDb(code));
+  }
+  if (link === null) throw new HttpError(404, "Link not found", "NOT_FOUND");
+  const expired = link.expiresAt !== null && link.expiresAt <= Date.now();
+  if (link.disabled || expired)
+    throw new HttpError(410, "Link is no longer available", "GONE");
+  return link.url;
 }

@@ -13,10 +13,11 @@ export async function insertLink(link: {
   code: string;
   longUrl: string;
   expiresAt: Date | null;
+  ownerId: string;
 }): Promise<LinkRow> {
   const { rows } = await pool.query<LinkRow>(
-    `INSERT INTO links (code, long_url, expires_at) VALUES ($1, $2, $3) RETURNING *`,
-    [link.code, link.longUrl, link.expiresAt],
+    `INSERT INTO links (code, long_url, expires_at, owner_id) VALUES ($1, $2, $3, $4) RETURNING *`,
+    [link.code, link.longUrl, link.expiresAt, link.ownerId],
   );
   return rows[0]!;
 }

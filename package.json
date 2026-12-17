@@ -21,7 +21,9 @@
     "start": "node dist/src/server.js",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/db/migrate.ts",
-    "db:migrate:test": "$env:NODE_ENV=test tsx src/db/migrate.ts"
+    "db:migrate:test": "$env:NODE_ENV=test tsx src/db/migrate.ts",
+    "key:create": "tsx scripts/create-api-key.ts",
+    "domain:block": "tsx scripts/block-domain.ts"
   },
   "dependencies": {
     "drizzle-orm": "^1.0.0-rc.6",

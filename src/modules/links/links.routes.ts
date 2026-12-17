@@ -3,8 +3,10 @@ import { z } from "zod";
 import { env } from "../../config/env";
 import { CODE_RE } from "../../lib/base62";
 import { parse } from "../../lib/validate";
-import type { LinkRow } from "./links.repository";
 import { createLink, disable, getLink } from "./links.service";
+import type { LinkRow } from "./links.repository";
+import { requireApiKey } from "../../middleware/require-api-keys";
+import { rateLimit } from "../../rate-limit/rate-limit";
 
 const ownHost = new URL(env.baseUrl).host;
 
@@ -14,47 +16,53 @@ const createSchema = z.object({
     .max(2048)
     .refine(
       (u) => ["http:", "https:"].includes(new URL(u).protocol),
-      "Only http and https URLs are allowed",
+      "Only http and https links are allowed",
     )
     .refine(
       (u) => new URL(u).host !== ownHost,
-      "Cannot shorten links to this service",
+      "You cannot shorten a Snip link",
     ),
-  alias: z
-    .string()
-    .regex(CODE_RE, "3-32 characters: letters, digits, - and _")
-    .optional(),
+  alias: z.string().regex(CODE_RE).optional(),
   expiresAt: z.coerce
     .date()
-    .refine((d) => d > new Date(), "Must be in the future")
+    .refine((d) => d > new Date(), "expiresAt must be in the future")
     .optional(),
 });
 
 const codeParam = z.object({ code: z.string().regex(CODE_RE) });
 
-const toDto = (l: LinkRow) => ({
-  code: l.code,
-  shortUrl: `${env.baseUrl}/${l.code}`,
-  url: l.long_url,
-  createdAt: l.created_at,
-  expiresAt: l.expires_at,
-  disabled: l.disabled_at !== null,
-});
+function toDto(row: LinkRow) {
+  return {
+    code: row.code,
+    shortUrl: `${env.baseUrl}/${row.code}`,
+    url: row.long_url,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    disabled: row.disabled_at !== null,
+  };
+}
 
 export const linksRouter = Router();
 
+linksRouter.use(requireApiKey); // guard 1: ID card
+linksRouter.use(rateLimit("api", (_req, res) => res.locals.ownerId as string)); // guard 2: coupons
+
 linksRouter.post("/", async (req, res) => {
-  const body = parse(createSchema, req.body);
-  res.status(201).json(toDto(await createLink(body)));
+  const input = parse(createSchema, req.body);
+  const row = await createLink({
+    ...input,
+    ownerId: res.locals.ownerId as string,
+  });
+  res.status(201).json(toDto(row));
 });
 
 linksRouter.get("/:code", async (req, res) => {
   const { code } = parse(codeParam, req.params);
-  res.json(toDto(await getLink(code)));
+  res.json(toDto(await getLink(code, res.locals.ownerId as string)));
 });
 
 linksRouter.delete("/:code", async (req, res) => {
   const { code } = parse(codeParam, req.params);
-  await disable(code);
+  await disable(code, res.locals.ownerId as string);
   res.status(204).end();
 });
