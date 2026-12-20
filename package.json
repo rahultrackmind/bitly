@@ -24,7 +24,9 @@
     "db:migrate:test": "$env:NODE_ENV=test tsx src/db/migrate.ts",
     "key:create": "tsx scripts/create-api-key.ts",
     "domain:block": "tsx scripts/block-domain.ts",
-    "worker": "tsx src/worker/main.ts"
+    "worker": "tsx src/worker/main.ts",
+    "docker": "docker compose up -d",
+    "dev:three": "concurrently -n s1,s2,s3 -c blue,green,magenta \"PORT=3001 SERVER_NAME=s1 TRUST_PROXY=1 BASE_URL=http://localhost:8080 tsx src/server.ts\" \"PORT=3002 SERVER_NAME=s2 TRUST_PROXY=1 BASE_URL=http://localhost:8080 tsx src/server.ts\" \"PORT=3003 SERVER_NAME=s3 TRUST_PROXY=1 BASE_URL=http://localhost:8080 tsx src/server.ts\""
   },
   "dependencies": {
     "drizzle-orm": "^1.0.0-rc.6",
@@ -39,6 +41,7 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "concurrently": "^10.1.0",
     "drizzle-kit": "^1.0.0-rc.6",
     "supertest": "^7.3.2",
     "tsx": "^4.23.16",
