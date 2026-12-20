@@ -4,6 +4,7 @@ import { pool } from "../db/pool";
 import { ensureGroup, processBatch } from "../analytics/click-worker";
 
 const helper = process.env.WORKER_NAME ?? "worker-1";
+const HOUR = 60 * 60 * 1000;
 
 const r = new Redis(env.redisUrl, { maxRetriesPerRequest: null });
 r.on("error", (e) => console.warn("redis error:", e.message));
@@ -18,6 +19,13 @@ process.on("SIGINT", () => {
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
+let lastVolumeCheck = 0;
+async function ensureVolumes() {
+  if (Date.now() - lastVolumeCheck < HOUR) return;
+  await pool.query("SELECT ensure_click_partitions(3)");
+  lastVolumeCheck = Date.now();
+}
+
 async function main() {
   await ensureGroup(r);
   let from: "0" | ">" = "0";
@@ -25,6 +33,7 @@ async function main() {
 
   while (!stopping) {
     try {
+      await ensureVolumes();
       const n = await processBatch(
         r,
         helper,

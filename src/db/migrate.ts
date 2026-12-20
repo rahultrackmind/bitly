@@ -1,7 +1,9 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "path";
-import { pool } from "./pool";
+import { Pool } from "pg";
+import { env } from "../config/env";
 
+const pool = new Pool({ connectionString: env.directDatabaseUrl, max: 1 });
 const DIR = path.join(process.cwd(), "migrations");
 const LOCK_ID = 4_242_001;
 

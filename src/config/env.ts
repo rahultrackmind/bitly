@@ -18,6 +18,9 @@ function required(name: string): string {
 export const env = {
   port: Number(process.env.PORT ?? 3000),
   databaseUrl: required("DATABASE_URL"),
+  directDatabaseUrl:
+    process.env.DIRECT_DATABASE_URL || required("DATABASE_URL"),
+  replicaDatabaseUrl: process.env.REPLICA_DATABASE_URL || null,
   baseUrl: required("BASE_URL"),
   idSecret: required("ID_SECRET"),
   redisUrl: required("REDIS_URL"),

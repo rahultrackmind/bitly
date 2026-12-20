@@ -5,7 +5,7 @@ import { CODE_RE } from "../../lib/base62";
 import { parse } from "../../lib/validate";
 import { getStats } from "../../analytics/stats";
 import { createLink, disable, getLink } from "./links.service";
-import type { LinkRow } from "./links.repository";
+import { listLinksByOwner, type LinkRow } from "./links.repository";
 import { requireApiKey } from "../../middleware/require-api-keys";
 import { rateLimit } from "../../rate-limit/rate-limit";
 
@@ -30,6 +30,11 @@ const createSchema = z.object({
     .optional(),
 });
 
+const listQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().regex(CODE_RE).optional(),
+});
+
 const codeParam = z.object({ code: z.string().regex(CODE_RE) });
 
 function toDto(row: LinkRow) {
@@ -47,6 +52,20 @@ export const linksRouter = Router();
 
 linksRouter.use(requireApiKey);
 linksRouter.use(rateLimit("api", (_req, res) => res.locals.ownerId as string));
+
+linksRouter.get("/", async (req, res) => {
+  const { limit, cursor } = parse(listQuery, req.query);
+  const rows = await listLinksByOwner(
+    res.locals.ownerId as string,
+    limit,
+    cursor,
+  );
+  const last = rows.at(-1);
+  res.json({
+    links: rows.map(toDto),
+    nextCursor: rows.length === limit && last ? last.code : null,
+  });
+});
 
 linksRouter.post("/", async (req, res) => {
   const input = parse(createSchema, req.body);

@@ -1,13 +1,13 @@
-import { pool } from "../db/pool";
+import { readQuery } from "../db/read-pool";
 import { redis } from "../cache/redis";
 
 export async function getStats(code: string) {
   const [total, byDay] = await Promise.all([
-    pool.query<{ clicks: number }>(
+    readQuery<{ clicks: number }>(
       `SELECT coalesce(sum(clicks), 0)::int AS clicks FROM click_counts WHERE code = $1`,
       [code],
     ),
-    pool.query<{ day: Date; clicks: number }>(
+    readQuery<{ day: Date; clicks: number }>(
       `SELECT date_trunc('day', minute) AS day, sum(clicks)::int AS clicks
        FROM click_counts
        WHERE code = $1 AND minute >= now() - interval '30 days'

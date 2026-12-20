@@ -1,4 +1,5 @@
 import { pool } from "../../db/pool";
+import { readQuery } from "../../db/read-pool";
 
 export type LinkRow = {
   code: string;
@@ -35,4 +36,28 @@ export async function disableLink(code: string): Promise<void> {
     `UPDATE links SET disabled_at = now() WHERE code = $1 AND disabled_at IS NULL`,
     [code],
   );
+}
+
+export async function listLinksByOwner(
+  ownerId: string,
+  limit: number,
+  afterCode?: string,
+): Promise<LinkRow[]> {
+  const { rows } = afterCode
+    ? await readQuery<LinkRow>(
+        `SELECT * FROM links
+         WHERE owner_id = $1
+           AND (created_at, code) < (SELECT created_at, code FROM links WHERE code = $2)
+         ORDER BY created_at DESC, code DESC
+         LIMIT $3`,
+        [ownerId, afterCode, limit],
+      )
+    : await readQuery<LinkRow>(
+        `SELECT * FROM links
+         WHERE owner_id = $1
+         ORDER BY created_at DESC, code DESC
+         LIMIT $2`,
+        [ownerId, limit],
+      );
+  return rows;
 }
